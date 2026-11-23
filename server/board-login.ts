@@ -1,4 +1,4 @@
-import { sessionCookie } from './board-session.ts'
+import { sessionCookie } from './board-session.js'
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 

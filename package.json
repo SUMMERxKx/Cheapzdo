@@ -8,9 +8,9 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "test:password": "node --experimental-strip-types --test server/board-login.test.ts",
+    "test:password": "node --experimental-strip-types --import ./server/test-resolve.mjs --test server/board-login.test.ts",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test server/*.test.ts"
+    "test": "node --experimental-strip-types --import ./server/test-resolve.mjs --test server/*.test.ts"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.2.8",

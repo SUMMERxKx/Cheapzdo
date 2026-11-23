@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { hasBoardSession } from './board-session.ts'
+import { hasBoardSession } from './board-session.js'
 
 type Options = { password?: string, apiKey?: string, from?: string, send?: typeof fetch }
 const recent = new Map<string, number>()
