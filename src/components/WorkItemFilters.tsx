@@ -3,7 +3,10 @@ import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { AlertTriangle, X } from 'lucide-react';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { AlertTriangle, SlidersHorizontal, X } from 'lucide-react';
+import { useState } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { WorkItemTypeLabel } from './WorkItemTypeManager';
 
 interface FiltersState {
@@ -37,6 +40,8 @@ interface WorkItemFiltersProps {
  */
 export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTags = false }: WorkItemFiltersProps) {
   const { people, workItemTypes } = useApp();
+  const isMobile = useIsMobile();
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const updateFilter = <K extends keyof FiltersState>(key: K, value: FiltersState[K]) => {
     onFiltersChange({ ...filters, [key]: value });
@@ -61,17 +66,32 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
     (!hideStatePriorityTags && filters.priority !== 'all') ||
     (!hideStatePriorityTags && filters.blockerOnly);
 
-  return (
-    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 p-2 sm:p-4 border-b border-border bg-card">
-      <Input
-        placeholder="Search..."
-        value={filters.search}
-        onChange={(e) => updateFilter('search', e.target.value)}
-        className="col-span-2 w-full sm:w-auto sm:min-w-48 h-8 text-sm gap-2"
-      />
+  // Filters other than search, counted for the phone's Filters button
+  const activeCount = [
+    filters.type !== 'all',
+    !hideStatePriorityTags && filters.state !== 'all',
+    filters.assignee !== 'all',
+    !hideStatePriorityTags && filters.priority !== 'all',
+    !hideStatePriorityTags && filters.blockerOnly,
+  ].filter(Boolean).length;
 
+  // Full width and stacked in the phone sheet, side by side on larger screens
+  const trigger = isMobile ? 'w-full h-10 text-sm gap-2' : null;
+
+  const search = (
+    <Input
+      placeholder="Search..."
+      aria-label="Search tasks"
+      value={filters.search}
+      onChange={(e) => updateFilter('search', e.target.value)}
+      className={isMobile ? 'flex-1 h-8 text-sm' : 'w-auto min-w-48 h-8 text-sm'}
+    />
+  );
+
+  const controls = (
+    <>
       <Select value={filters.type} onValueChange={(value) => updateFilter('type', value as WorkItemType | 'all')}>
-        <SelectTrigger className="w-full sm:w-auto sm:min-w-32 h-8 text-sm gap-2">
+        <SelectTrigger aria-label="Type" className={trigger ?? 'w-auto min-w-32 h-8 text-sm gap-2'}>
           <SelectValue placeholder="Type" />
         </SelectTrigger>
         <SelectContent>
@@ -84,7 +104,7 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
 
       {!hideStatePriorityTags && (
         <Select value={filters.state} onValueChange={(value) => updateFilter('state', value as WorkItemState | 'all')}>
-          <SelectTrigger className="w-full sm:w-auto sm:min-w-28 h-8 text-sm gap-2">
+          <SelectTrigger aria-label="State" className={trigger ?? 'w-auto min-w-28 h-8 text-sm gap-2'}>
             <SelectValue placeholder="State" />
           </SelectTrigger>
           <SelectContent>
@@ -97,7 +117,7 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
       )}
 
       <Select value={filters.assignee} onValueChange={(value) => updateFilter('assignee', value)}>
-        <SelectTrigger className="w-full sm:w-auto sm:min-w-36 h-8 text-sm gap-2">
+        <SelectTrigger aria-label="Assignee" className={trigger ?? 'w-auto min-w-36 h-8 text-sm gap-2'}>
           <SelectValue placeholder="Assignee" />
         </SelectTrigger>
         <SelectContent>
@@ -112,7 +132,7 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
       {!hideStatePriorityTags && (
         <>
           <Select value={filters.priority} onValueChange={(value) => updateFilter('priority', value as Priority | 'all')}>
-            <SelectTrigger className="w-full sm:w-auto sm:min-w-28 h-8 text-sm gap-2">
+            <SelectTrigger aria-label="Priority" className={trigger ?? 'w-auto min-w-28 h-8 text-sm gap-2'}>
               <SelectValue placeholder="Priority" />
             </SelectTrigger>
             <SelectContent>
@@ -127,7 +147,8 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
           <Button
             variant={filters.blockerOnly ? 'destructive' : 'outline'}
             size="sm"
-            className="h-8 gap-2"
+            className={isMobile ? 'h-10 gap-2 w-full' : 'h-8 gap-2'}
+            aria-pressed={filters.blockerOnly}
             onClick={() => updateFilter('blockerOnly', !filters.blockerOnly)}
           >
             <AlertTriangle className="w-4 h-4" />
@@ -136,12 +157,52 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
         </>
       )}
 
-      {hasActiveFilters && (
-        <Button variant="ghost" size="sm" className="h-8 gap-2" onClick={resetFilters}>
-          <X className="w-4 h-4" />
-          Clear
-        </Button>
-      )}
+    </>
+  );
+
+  const clearButton = hasActiveFilters && (
+    <Button variant="ghost" size="sm" className="h-8 gap-2" onClick={resetFilters}>
+      <X className="w-4 h-4" />
+      Clear
+    </Button>
+  );
+
+  if (isMobile) {
+    return (
+      <div className="flex items-center gap-2 p-2 border-b border-border bg-card">
+        {search}
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <SheetTrigger asChild>
+            <Button variant={activeCount ? 'secondary' : 'outline'} size="sm" className="h-8 gap-2 shrink-0">
+              <SlidersHorizontal className="w-4 h-4" />
+              Filters
+              {activeCount > 0 && (
+                <span className="ml-0.5 rounded-full bg-primary text-primary-foreground text-[10px] leading-none px-1.5 py-1">{activeCount}</span>
+              )}
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="bottom" className="rounded-t-xl max-h-[85vh] overflow-y-auto">
+            <SheetHeader className="text-left">
+              <SheetTitle>Filters</SheetTitle>
+            </SheetHeader>
+            <div className="grid gap-3 py-4">{controls}</div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" disabled={activeCount === 0} onClick={() => onFiltersChange({ ...filters, type: 'all', state: 'all', assignee: 'all', priority: 'all', blockerOnly: false })}>
+                Clear filters
+              </Button>
+              <Button className="flex-1" onClick={() => setSheetOpen(false)}>Done</Button>
+            </div>
+          </SheetContent>
+        </Sheet>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 p-4 border-b border-border bg-card">
+      {search}
+      {controls}
+      {clearButton}
     </div>
   );
 }
