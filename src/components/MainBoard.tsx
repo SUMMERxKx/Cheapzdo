@@ -37,39 +37,43 @@ export function MainBoard() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      {(emailNote || migrationNote) && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{[emailNote, migrationNote].filter(Boolean).join('. ')}</p>}
+      {(emailNote || migrationNote) && <p role="status" className="px-3 sm:px-4 py-2 text-xs text-muted-foreground">{[emailNote, migrationNote].filter(Boolean).join('. ')}</p>}
       
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabValue)} className="flex-1 flex flex-col">
-        <div className="border-b border-border bg-card">
-          <TabsList className="h-12 bg-transparent rounded-none border-0 px-4">
+        <div className="border-b border-border bg-card overflow-x-auto">
+          <TabsList className="h-12 bg-transparent rounded-none border-0 px-2 sm:px-4 w-max min-w-full justify-start">
             <TabsTrigger
               value="announcements"
-              className="data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2"
+              aria-label="Announcements"
+              className="group data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2 px-2.5 sm:px-3"
             >
               <Megaphone className="w-4 h-4" />
-              Announcements
+              <span className="hidden sm:inline group-data-[state=active]:inline">Announcements</span>
             </TabsTrigger>
             <TabsTrigger
               value="dashboard"
-              className="data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2"
+              aria-label="Dashboard"
+              className="group data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2 px-2.5 sm:px-3"
             >
               <LayoutDashboard className="w-4 h-4" />
-              Dashboard
+              <span className="hidden sm:inline group-data-[state=active]:inline">Dashboard</span>
             </TabsTrigger>
             <TabsTrigger
               value="sprint"
-              className="data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2"
+              aria-label="Sprint Board"
+              className="group data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2 px-2.5 sm:px-3"
             >
               <Zap className="w-4 h-4" />
-              Sprint Board
-              <span className="ml-1 text-xs text-muted-foreground">({sprintTasks.filter(i => !i.parentId).length})</span>
+              <span className="hidden sm:inline group-data-[state=active]:inline">Sprint Board</span>
+              <span className="text-xs text-muted-foreground">({sprintTasks.filter(i => !i.parentId).length})</span>
             </TabsTrigger>
             <TabsTrigger
               value="daily"
-              className="data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2"
+              aria-label="Daily"
+              className="group data-[state=active]:bg-secondary data-[state=active]:text-foreground gap-2 px-2.5 sm:px-3"
             >
               <CalendarDays className="w-4 h-4" />
-              Daily
+              <span className="hidden sm:inline group-data-[state=active]:inline">Daily</span>
             </TabsTrigger>
           </TabsList>
         </div>

@@ -13,7 +13,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ChevronRight, ChevronDown, MoreVertical, Plus, AlertTriangle, Copy, Trash2, ArrowRight } from 'lucide-react';
+import { ChevronRight, ChevronDown, MoreVertical, Plus, AlertTriangle, Copy, Trash2, ArrowRight, FolderInput, FolderPlus, FolderMinus, CheckSquare } from 'lucide-react';
+import type { TaskGroup } from '@/types';
 import { cn } from '@/lib/utils';
 import { AddChildItemDialog } from './AddChildItemDialog';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -22,7 +23,11 @@ import { getTypeIcon, getTypeColorClass } from '@/lib/workItemTypes';
 interface WorkItemRowProps {
   item: WorkItem;
   selected?: boolean
-  onToggleSelected?: () => void
+  selectionActive?: boolean // While anything is selected, a plain click selects instead of opening
+  onSelect?: (mode: 'toggle' | 'range') => void
+  groupTargetCount?: number // How many tasks the "Put into group" action applies to
+  groups?: TaskGroup[]
+  onPutIntoGroup?: (groupId: string | null | 'new') => void
   depth?: number; // Nesting depth for child items (for indentation)
   index?: number; // Row number for display
   onRowClick: (item: WorkItem) => void;
@@ -75,7 +80,11 @@ const priorityColors: Record<Priority, string> = {
 export function WorkItemRow({ 
   item,
   selected,
-  onToggleSelected,
+  selectionActive = false,
+  onSelect,
+  groupTargetCount = 1,
+  groups = [],
+  onPutIntoGroup,
   depth = 0,
   index,
   onRowClick, 
@@ -111,6 +120,9 @@ export function WorkItemRow({
     if (target.closest('button') || target.closest('[role="menuitem"]')) {
       return;
     }
+    if (onSelect && (e.metaKey || e.ctrlKey)) return onSelect('toggle');
+    if (onSelect && e.shiftKey) return onSelect('range');
+    if (onSelect && selectionActive) return onSelect('toggle');
     onRowClick(item);
   };
 
@@ -165,9 +177,12 @@ export function WorkItemRow({
           'border-b border-border hover:bg-secondary/30 transition-colors cursor-pointer',
           isBlocker && 'bg-destructive/5 hover:bg-destructive/10',
           isDragging && 'opacity-50',
-          isDragOver && 'bg-primary/20 border-t-2 border-t-primary'
+          isDragOver && 'bg-primary/20 border-t-2 border-t-primary',
+          selected && 'bg-primary/15 hover:bg-primary/20'
         )}
+        aria-selected={onSelect ? !!selected : undefined}
         onClick={handleRowClick}
+        onMouseDown={(e) => { if (onSelect && e.shiftKey) e.preventDefault(); }} // Keep Shift-click from highlighting text
         draggable={isDraggable}
         onDragStart={isDraggable ? handleDragStart : undefined}
         onDragOver={isDraggable ? handleDragOver : undefined}
@@ -176,17 +191,16 @@ export function WorkItemRow({
         onDragEnd={isDraggable ? onDragEnd : undefined}
       >
         {/* Number, plus button and expand arrow */}
-        <td className="py-2 px-3 w-20">
-          <div className="flex items-center gap-1">
-            {onToggleSelected && <input aria-label={`Select ${item.title}`} type="checkbox" checked={selected} onClick={e => e.stopPropagation()} onChange={onToggleSelected} />}
+        <td className="py-2 px-1 sm:px-3 w-16 sm:w-20">
+          <div className="flex items-center gap-0.5 sm:gap-1">
             {index !== undefined && (
-              <span className="text-xs text-muted-foreground w-6 text-right">{index}</span>
+              <span className="text-xs text-muted-foreground w-5 sm:w-6 text-right">{index}</span>
             )}
             {canHaveChildren && hideStatePriorityTags && (
               <Button
                 variant="ghost"
                 size="sm"
-                className="w-6 h-6 p-0"
+                className="hidden sm:inline-flex w-6 h-6 p-0"
                 onClick={(e) => {
                   e.stopPropagation();
                   setIsAddChildOpen(true);
@@ -202,7 +216,7 @@ export function WorkItemRow({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="w-6 h-6 p-0"
+                    className="hidden sm:inline-flex w-6 h-6 p-0"
                     onClick={(e) => e.stopPropagation()}
                     title="Add child task or blocker"
                   >
@@ -239,29 +253,35 @@ export function WorkItemRow({
                 )}
               </Button>
             ) : (
-              <span className="w-6" />
+              <span className="hidden sm:inline-block w-6" />
             )}
           </div>
         </td>
 
         {/* Title with icon */}
-        <td className="py-2 px-3" style={{ paddingLeft: `${depth * 24 + 12}px` }}>
-          <div className="flex items-center gap-2">
+        <td className="py-2 px-2 sm:px-3" style={{ paddingLeft: `${depth * 16 + 8}px` }}>
+          <div className="flex items-center gap-2 min-w-0">
             <Icon className={cn('w-4 h-4 flex-shrink-0', typeColor)} />
             {isBlocker && <AlertTriangle className="w-4 h-4 text-destructive flex-shrink-0" />}
-            <span className={cn('text-sm', isBlocker && 'text-destructive font-medium')}>
-              {item.title}
-            </span>
+            <div className="min-w-0">
+              <span className={cn('text-sm [overflow-wrap:anywhere]', isBlocker && 'text-destructive font-medium')}>
+                {item.title}
+              </span>
+              {/* Phones hide the Type, Assigned and Priority columns, so show them here */}
+              <p className="md:hidden text-[11px] text-muted-foreground truncate">
+                {[item.type, assignee ? assignee.name : 'Unassigned', !hideStatePriorityTags ? item.priority : null].filter(Boolean).join(' · ')}
+              </p>
+            </div>
           </div>
         </td>
 
         {/* Type */}
-        <td className="py-2 px-3 w-28">
+        <td className="hidden md:table-cell py-2 px-3 w-28">
           <span className={cn('text-xs', typeColor)}>{item.type}</span>
         </td>
 
         {/* Assigned */}
-        <td className="py-2 px-3 w-36">
+        <td className="hidden md:table-cell py-2 px-3 w-36">
           <span className="text-xs">
             {assignee ? assignee.name : 'Unassigned'}
           </span>
@@ -270,21 +290,21 @@ export function WorkItemRow({
         {!hideStatePriorityTags && (
           <>
             {/* State */}
-            <td className="py-2 px-3 w-24">
+            <td className="py-2 px-2 sm:px-3 w-20 sm:w-24">
               <Badge className={cn('text-xs', stateColors[item.state])}>
                 {item.state}
               </Badge>
             </td>
 
             {/* Priority */}
-            <td className="py-2 px-3 w-24">
+            <td className="hidden md:table-cell py-2 px-3 w-24">
               <span className={cn('text-xs font-medium', priorityColors[item.priority])}>
                 {item.priority}
               </span>
             </td>
 
             {/* Tags */}
-            <td className="py-2 px-3">
+            <td className="hidden lg:table-cell py-2 px-3">
               <div className="flex flex-wrap gap-1 justify-end">
                 {item.tags.map(tag => (
                   <Badge
@@ -301,19 +321,70 @@ export function WorkItemRow({
         )}
 
         {/* Three dots menu */}
-        <td className="py-2 px-3 w-10">
+        <td className="py-2 px-1 sm:px-3 w-10">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="sm"
-                className="w-6 h-6 p-0"
+                className="w-8 h-8 sm:w-6 sm:h-6 p-0"
                 onClick={(e) => e.stopPropagation()}
+                aria-label={`Actions for ${item.title}`}
               >
                 <MoreVertical className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+              {onSelect && (
+                <DropdownMenuItem onClick={() => onSelect('toggle')}>
+                  <CheckSquare className="w-4 h-4 mr-2" />
+                  {selected ? 'Deselect' : 'Select'}
+                </DropdownMenuItem>
+              )}
+              {onPutIntoGroup && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <FolderInput className="w-4 h-4 mr-2" />
+                    Put into group{groupTargetCount > 1 ? ` (${groupTargetCount})` : ''}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem onClick={() => onPutIntoGroup('new')}>
+                      <FolderPlus className="w-4 h-4 mr-2" />
+                      New group...
+                    </DropdownMenuItem>
+                    {groups.length > 0 && <DropdownMenuSeparator />}
+                    {groups.map(group => (
+                      <DropdownMenuItem key={group.id} onClick={() => onPutIntoGroup(group.id)}>
+                        {group.name}
+                      </DropdownMenuItem>
+                    ))}
+                    {item.groupId && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => onPutIntoGroup(null)}>
+                          <FolderMinus className="w-4 h-4 mr-2" />
+                          Remove from group
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+              {canHaveChildren && (
+                <>
+                  <DropdownMenuItem className="sm:hidden" onClick={() => setIsAddChildOpen(true)}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add subtask
+                  </DropdownMenuItem>
+                  {!hideStatePriorityTags && (
+                    <DropdownMenuItem className="sm:hidden" onClick={() => setIsAddBlockerOpen(true)}>
+                      <AlertTriangle className="w-4 h-4 mr-2" />
+                      Add blocker
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+              {(onSelect || onPutIntoGroup) && <DropdownMenuSeparator />}
               <DropdownMenuItem onClick={handleCopy}>
                 <Copy className="w-4 h-4 mr-2" />
                 Copy Item

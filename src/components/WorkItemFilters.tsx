@@ -62,16 +62,16 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
     (!hideStatePriorityTags && filters.blockerOnly);
 
   return (
-    <div className="flex flex-wrap items-center gap-3 p-4 border-b border-border bg-card">
+    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 p-2 sm:p-4 border-b border-border bg-card">
       <Input
         placeholder="Search..."
         value={filters.search}
         onChange={(e) => updateFilter('search', e.target.value)}
-        className="w-48 h-8 text-sm"
+        className="col-span-2 w-full sm:w-auto sm:min-w-48 h-8 text-sm gap-2"
       />
 
       <Select value={filters.type} onValueChange={(value) => updateFilter('type', value as WorkItemType | 'all')}>
-        <SelectTrigger className="w-32 h-8 text-sm">
+        <SelectTrigger className="w-full sm:w-auto sm:min-w-32 h-8 text-sm gap-2">
           <SelectValue placeholder="Type" />
         </SelectTrigger>
         <SelectContent>
@@ -84,7 +84,7 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
 
       {!hideStatePriorityTags && (
         <Select value={filters.state} onValueChange={(value) => updateFilter('state', value as WorkItemState | 'all')}>
-          <SelectTrigger className="w-28 h-8 text-sm">
+          <SelectTrigger className="w-full sm:w-auto sm:min-w-28 h-8 text-sm gap-2">
             <SelectValue placeholder="State" />
           </SelectTrigger>
           <SelectContent>
@@ -97,7 +97,7 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
       )}
 
       <Select value={filters.assignee} onValueChange={(value) => updateFilter('assignee', value)}>
-        <SelectTrigger className="w-36 h-8 text-sm">
+        <SelectTrigger className="w-full sm:w-auto sm:min-w-36 h-8 text-sm gap-2">
           <SelectValue placeholder="Assignee" />
         </SelectTrigger>
         <SelectContent>
@@ -112,7 +112,7 @@ export function WorkItemFilters({ filters, onFiltersChange, hideStatePriorityTag
       {!hideStatePriorityTags && (
         <>
           <Select value={filters.priority} onValueChange={(value) => updateFilter('priority', value as Priority | 'all')}>
-            <SelectTrigger className="w-28 h-8 text-sm">
+            <SelectTrigger className="w-full sm:w-auto sm:min-w-28 h-8 text-sm gap-2">
               <SelectValue placeholder="Priority" />
             </SelectTrigger>
             <SelectContent>

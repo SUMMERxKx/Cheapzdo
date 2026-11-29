@@ -3,11 +3,13 @@ import { WorkItem, Person, Sprint, AppState, WorkItemType, WorkItemState, Priori
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_WORK_ITEM_TYPES, FALLBACK_TYPE } from '@/lib/workItemTypes';
 import { shouldPingAssignment } from '@/lib/assignment'
+import { planSprintRollover } from '@/lib/sprintRollover'
 import { toast } from 'sonner'
 import { queryAI, isAIConfigured } from '@/lib/ai';
 
 interface AppContextType extends AppState {
   createTaskGroup: (name: string, itemIds: string[]) => void
+  moveTasksToGroup: (itemIds: string[], groupId: string | undefined) => void
   renameTaskGroup: (id: string, name: string) => void
   ungroupTasks: (id: string) => void
   emailNote: string
@@ -363,8 +365,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await initializeDatabase();
       const data = await loadDataFromSupabase();
       if (cancelled) return;
-      setState(prev => ({
-        ...prev,
+      stateRef.current = {
+        ...stateRef.current,
         taskGroups: data.taskGroups || [],
         workItems: data.workItems || [],
         people: data.people || defaultPeople,
@@ -375,11 +377,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         activeBoard: data.activeBoard || null,
         announcements: data.announcements || [],
         workItemTypes: data.workItemTypes || DEFAULT_WORK_ITEM_TYPES,
-      }));
+      };
+      setState(stateRef.current);
       setIsLoading(false);
+      void rollOverEndedSprint();
     };
     loadData();
     return () => { cancelled = true; };
+  }, [state.isAuthenticated]);
+
+  // Check again while the board stays open, so a sprint that ends overnight still rolls over
+  useEffect(() => {
+    if (!state.isAuthenticated) return;
+    const check = () => { if (document.visibilityState === 'visible') void rollOverEndedSprint(); };
+    const timer = window.setInterval(check, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
   }, [state.isAuthenticated]);
 
   const saveWorkItemToSupabase = async (item: WorkItem) => {
@@ -427,6 +443,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Error saving sprint:', error);
     }
+  };
+
+  // When the latest sprint has ended, start the next one and carry the unfinished tasks into it
+  const rollOverEndedSprint = async () => {
+    const current = stateRef.current;
+    const plan = planSprintRollover(current.sprints, current.workItems, Date.now());
+    if (!plan) return;
+    const moved = new Set(plan.movedItemIds);
+    const changedSprints = [...current.sprints.filter(s => s.isActive).map(s => ({ ...s, isActive: false })), plan.sprint];
+    const movedItems = current.workItems.filter(item => moved.has(item.id)).map(item => ({ ...item, sprintId: plan.sprint.id }));
+    stateRef.current = {
+      ...current,
+      sprints: [...current.sprints.map(s => ({ ...s, isActive: false })), plan.sprint],
+      workItems: current.workItems.map(item => moved.has(item.id) ? { ...item, sprintId: plan.sprint.id } : item),
+      activeSprint: plan.sprint.id,
+    };
+    setState(stateRef.current);
+    toast.success(`${plan.sprint.name} started`, {
+      description: movedItems.length ? `Moved ${movedItems.length} unfinished task${movedItems.length === 1 ? '' : 's'} from the last sprint.` : undefined,
+    });
+    await Promise.all(changedSprints.map(saveSprintToSupabase));
+    await Promise.all(movedItems.map(saveWorkItemToSupabase));
   };
 
   // Save comment to Supabase
@@ -482,7 +520,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   const createTaskGroup = async (name: string, itemIds: string[]) => {
-    if (!name.trim() || itemIds.length < 2) return
+    if (!name.trim() || itemIds.length === 0) return
     const group = { id: crypto.randomUUID(), name: name.trim() }
     if (supabase && import.meta.env.VITE_SUPABASE_URL) {
       const { error } = await supabase.from('task_groups').insert(group)
@@ -490,6 +528,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     itemIds.forEach(id => { void updateWorkItem(id, { groupId: group.id }) })
     setState(prev => ({ ...prev, taskGroups: [...prev.taskGroups, group] }))
+  }
+
+  const moveTasksToGroup = (itemIds: string[], groupId: string | undefined) => {
+    itemIds.forEach(id => { void updateWorkItem(id, { groupId }) })
   }
 
   const renameTaskGroup = async (id: string, name: string) => {
@@ -1210,7 +1252,7 @@ No markdown. No commentary outside the JSON. Keep it concise and actionable.`;
     <AppContext.Provider
       value={{
         ...state,
-        createTaskGroup, renameTaskGroup, ungroupTasks, emailNote, migrationNote,
+        createTaskGroup, moveTasksToGroup, renameTaskGroup, ungroupTasks, emailNote, migrationNote,
         addWorkItem,
         updateWorkItem,
         reorderWorkItems,

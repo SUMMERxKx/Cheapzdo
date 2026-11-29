@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { TaskGroupRow } from './TaskGroupRow'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { WorkItem, WorkItemType, WorkItemState, Priority } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { WorkItemRow } from './WorkItemRow';
@@ -44,12 +45,21 @@ interface WorkItemListProps {
  * - Automatic task tagging for Daily board separation
  */
 export function WorkItemList({ items, title, defaultSprintId, hideSprintColumn = false, hideSprintInDialog = false, hideStatePriorityTags = false, isDailyBoard = false }: WorkItemListProps) {
-  const { reorderWorkItems, workItems, taskGroups, createTaskGroup, updateWorkItem } = useApp();
+  const { reorderWorkItems, workItems, taskGroups, createTaskGroup, moveTasksToGroup } = useApp();
+  // Ctrl/Cmd-click or the row menu's "Select" picks tasks; Shift-click picks a range
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [anchorId, setAnchorId] = useState<string | null>(null)
+  const [newGroupFor, setNewGroupFor] = useState<string[] | null>(null)
   const [groupName, setGroupName] = useState('')
   const selected = selectedIds.filter(id => items.some(item => item.id === id))
-  const boardGroups = taskGroups.filter(g => items.some(item => item.groupId === g.id))
-  const toggleSelected = (id: string) => setSelectedIds(prev => prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id])
+  const clearSelection = () => { setSelectedIds([]); setAnchorId(null) }
+
+  useEffect(() => {
+    if (selected.length === 0) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') clearSelection() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected.length])
 
   const [filters, setFilters] = useState<FiltersState>({
     search: '',
@@ -123,6 +133,45 @@ export function WorkItemList({ items, title, defaultSprintId, hideSprintColumn =
       return true;
     });
   }, [topLevelItems, filters]);
+
+  // Rows in the order they are shown, so a Shift-click range matches what you see
+  const visibleOrder = useMemo(() => {
+    const ids: string[] = []
+    const seen = new Set<string>()
+    filteredItems.forEach(item => {
+      if (!item.groupId || !taskGroups.some(g => g.id === item.groupId)) return ids.push(item.id)
+      if (seen.has(item.groupId)) return
+      seen.add(item.groupId)
+      filteredItems.filter(task => task.groupId === item.groupId).forEach(task => ids.push(task.id))
+    })
+    return ids
+  }, [filteredItems, taskGroups])
+
+  const handleSelect = (id: string, mode: 'toggle' | 'range') => {
+    if (mode === 'range' && anchorId) {
+      const from = visibleOrder.indexOf(anchorId)
+      const to = visibleOrder.indexOf(id)
+      if (from !== -1 && to !== -1) {
+        const range = visibleOrder.slice(Math.min(from, to), Math.max(from, to) + 1)
+        setSelectedIds(prev => [...new Set([...prev, ...range])])
+        return
+      }
+    }
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(value => value !== id) : [...prev, id])
+    setAnchorId(id)
+  }
+
+  // The menu acts on every selected task when the clicked one is selected, otherwise on that task alone
+  const handlePutIntoGroup = (id: string, groupId: string | null | 'new') => {
+    const targets = selected.includes(id) ? selected : [id]
+    if (groupId === 'new') {
+      setGroupName('')
+      setNewGroupFor(targets)
+      return
+    }
+    moveTasksToGroup(targets, groupId ?? undefined)
+    clearSelection()
+  }
 
   const handleRowClick = (item: WorkItem) => {
     setSelectedWorkItem(item);
@@ -198,60 +247,51 @@ export function WorkItemList({ items, title, defaultSprintId, hideSprintColumn =
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between p-4 border-b border-border">
-        <h2 className="text-lg font-bold tracking-wide">{title}</h2>
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap p-2 sm:p-4 border-b border-border">
+        <h2 className="text-base sm:text-lg font-bold tracking-wide">{title}</h2>
+        <div className="flex items-center gap-2 flex-wrap">
           <AITaskCreator defaultSprintId={defaultSprintId} isDailyBoard={isDailyBoard} />
           <AddWorkItemDialog defaultSprintId={defaultSprintId} hideSprint={hideSprintInDialog} isDailyBoard={isDailyBoard} />
         </div>
       </div>
 
-      <div className="flex items-center gap-2 px-4 py-2 flex-wrap border-b border-border">
-        <span className="text-xs text-muted-foreground">{selected.length} selected</span>
-        <Input aria-label="Group name" placeholder="Group name" className="w-44 h-8" value={groupName} onChange={e => setGroupName(e.target.value)} maxLength={100} />
-        <Button size="sm" variant="outline" disabled={selected.length < 2 || !groupName.trim()} onClick={() => {
-          createTaskGroup(groupName, selected)
-          setSelectedIds([])
-          setGroupName('')
-        }}>Group selected</Button>
-        {selected.length > 0 && <>
-          <select aria-label="Move selected tasks to group" className="bg-card border border-border rounded p-1 text-sm" value="" onChange={e => {
-            if (!e.target.value) return
-            selected.forEach(id => updateWorkItem(id, { groupId: e.target.value === '__none__' ? undefined : e.target.value }))
-            setSelectedIds([])
-          }}>
-            <option value="">Move to group...</option>
-            <option value="__none__">Remove from group</option>
-            {boardGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-          <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>Clear selection</Button>
-        </>}
-      </div>
+      {/* Floats over the board so rows do not shift while you pick them */}
+      {selected.length > 0 && (
+        <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 max-w-[calc(100vw-2rem)] pl-4 pr-1 py-1 rounded-full border border-primary/40 bg-card/95 backdrop-blur shadow-lg text-xs">
+          <span className="font-medium whitespace-nowrap">{selected.length} selected</span>
+          <span className="text-muted-foreground hidden sm:inline whitespace-nowrap">⋮ → Put into group · Esc clears</span>
+          <span className="text-muted-foreground sm:hidden truncate">Tap more, then ⋮</span>
+          <Button size="sm" variant="ghost" className="h-7 rounded-full" onClick={clearSelection}>Clear</Button>
+        </div>
+      )}
       <WorkItemFilters filters={filters} onFiltersChange={setFilters} hideStatePriorityTags={hideStatePriorityTags} />
 
       <div className="flex-1 overflow-auto">
         <table className="w-full">
           <thead className="sticky top-0 bg-card border-b border-border z-10">
             <tr className="text-left text-xs text-muted-foreground">
-              <th className="py-2 px-3 w-20">#</th>
-              <th className="py-2 px-3">Title</th>
-              <th className="py-2 px-3 w-28">Type</th>
-              <th className="py-2 px-3 w-36">Assigned</th>
+              <th className="py-2 px-1 sm:px-3 w-16 sm:w-20">#</th>
+              <th className="py-2 px-2 sm:px-3">Title</th>
+              <th className="hidden md:table-cell py-2 px-3 w-28">Type</th>
+              <th className="hidden md:table-cell py-2 px-3 w-36">Assigned</th>
               {!hideStatePriorityTags && (
                 <>
-                  <th className="py-2 px-3 w-24">State</th>
-                  <th className="py-2 px-3 w-24">Priority</th>
-                  <th className="py-2 px-3">Tags</th>
+                  <th className="py-2 px-2 sm:px-3 w-20 sm:w-24">State</th>
+                  <th className="hidden md:table-cell py-2 px-3 w-24">Priority</th>
+                  <th className="hidden lg:table-cell py-2 px-3">Tags</th>
                 </>
               )}
-              <th className="py-2 px-3 w-10"></th>
+              <th className="py-2 px-1 sm:px-3 w-10"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {(() => {
               const renderTask = (item: WorkItem) => <WorkItemRow key={item.id} item={item}
                 index={topLevelItems.findIndex(value => value.id === item.id) + 1}
-                selected={selected.includes(item.id)} onToggleSelected={() => toggleSelected(item.id)}
+                selected={selected.includes(item.id)} selectionActive={selected.length > 0}
+                onSelect={mode => handleSelect(item.id, mode)}
+                groupTargetCount={selected.includes(item.id) ? selected.length : 1}
+                groups={taskGroups} onPutIntoGroup={groupId => handlePutIntoGroup(item.id, groupId)}
                 onRowClick={handleRowClick} hideSprintColumn={hideSprintColumn} hideStatePriorityTags={hideStatePriorityTags}
                 isDragging={draggedItemId === item.id} isDragOver={dragOverItemId === item.id}
                 onDragStart={handleDragStart} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} onDragEnd={handleDragEnd} />
@@ -278,6 +318,31 @@ export function WorkItemList({ items, title, defaultSprintId, hideSprintColumn =
           </tbody>
         </table>
       </div>
+
+      <Dialog open={newGroupFor !== null} onOpenChange={open => { if (!open) setNewGroupFor(null) }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>New group</DialogTitle>
+          </DialogHeader>
+          <form id="new-group-form" onSubmit={e => {
+            e.preventDefault()
+            if (!groupName.trim() || !newGroupFor) return
+            createTaskGroup(groupName, newGroupFor)
+            setNewGroupFor(null)
+            clearSelection()
+          }}>
+            <Input aria-label="Group name" placeholder="Group name" value={groupName} maxLength={100} autoFocus
+              onChange={e => setGroupName(e.target.value)} />
+            <p className="text-xs text-muted-foreground mt-2">
+              {newGroupFor?.length === 1 ? '1 task' : `${newGroupFor?.length ?? 0} tasks`} will go into this group.
+            </p>
+          </form>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setNewGroupFor(null)}>Cancel</Button>
+            <Button type="submit" form="new-group-form" disabled={!groupName.trim()}>Create group</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TaskCardModal 
         workItem={workItems.find(item => item.id === selectedWorkItem?.id) || null}

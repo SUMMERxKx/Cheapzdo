@@ -98,7 +98,7 @@ export function AIInsightsPanel() {
           <Button
             onClick={handleGenerate}
             disabled={loading || (scope === 'current' && !activeSprint)}
-            className="w-full gap-2"
+            className="w-full gap-2 h-auto min-h-9 whitespace-normal text-center"
             size="sm"
           >
             {loading ? (
@@ -108,8 +108,8 @@ export function AIInsightsPanel() {
               </>
             ) : (
               <>
-                <BrainCircuit className="w-4 h-4" />
-                Generate AI Insights {scope !== 'all' ? `(${scopeLabel})` : ''}
+                <BrainCircuit className="w-4 h-4 shrink-0" />
+                <span>Generate AI Insights <span className="hidden sm:inline">{scope !== 'all' ? `(${scopeLabel})` : ''}</span></span>
               </>
             )}
           </Button>

@@ -92,30 +92,32 @@ export function SprintNavigation() {
 
   return (
     <>
-      <div className="flex items-center justify-between p-4 border-b border-border bg-card">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-2 p-2 sm:p-4 border-b border-border bg-card">
+        <div className="flex items-center gap-1 sm:gap-3 min-w-0 flex-1 sm:flex-none">
           <Button
             variant="outline"
             size="sm"
             onClick={navigateToPreviousSprint}
             disabled={!previousSprint}
+            aria-label="Previous sprint"
+            className="px-2 sm:px-3 shrink-0"
           >
             <ChevronLeft className="w-4 h-4" />
-            Previous
+            <span className="hidden sm:inline">Previous</span>
           </Button>
 
-          <div className="flex items-center gap-2 min-w-[200px]">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 sm:min-w-[200px]">
             {currentSprint ? (
               <>
-                <div className="flex flex-col items-center flex-1">
-                  <span className="text-sm font-semibold">{currentSprint.name}</span>
-                  <span className="text-xs text-muted-foreground">
+                <div className="flex flex-col items-center flex-1 min-w-0">
+                  <span className="text-sm font-semibold truncate max-w-full">{currentSprint.name}</span>
+                  <span className="text-[11px] sm:text-xs text-muted-foreground whitespace-nowrap">
                     {formatSprintDates(currentSprint.startDate, currentSprint.endDate)}
                   </span>
                 </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0">
+                    <Button variant="ghost" size="sm" className="w-8 h-8 p-0 shrink-0" aria-label="Sprint options">
                       <MoreVertical className="w-4 h-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -145,17 +147,19 @@ export function SprintNavigation() {
             size="sm"
             onClick={navigateToNextSprint}
             disabled={!nextSprint}
+            aria-label="Next sprint"
+            className="px-2 sm:px-3 shrink-0"
           >
-            Next
+            <span className="hidden sm:inline">Next</span>
             <ChevronRight className="w-4 h-4" />
           </Button>
         </div>
 
         <Dialog open={isAddSprintOpen} onOpenChange={setIsAddSprintOpen}>
           <DialogTrigger asChild>
-            <Button size="sm" variant="outline">
-              <Plus className="w-4 h-4 mr-2" />
-              New Sprint
+            <Button size="sm" variant="outline" className="px-2 sm:px-3 shrink-0" aria-label="New sprint">
+              <Plus className="w-4 h-4 sm:mr-2" />
+              <span className="hidden sm:inline">New Sprint</span>
             </Button>
           </DialogTrigger>
           <DialogContent className="bg-card border-border">

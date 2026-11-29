@@ -1,4 +1,5 @@
 import { PeopleManager } from './PeopleManager'
+import { TaskGroupManager } from './TaskGroupManager'
 import { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { Card } from '@/components/ui/card';
@@ -55,7 +56,7 @@ export function Dashboard() {
     .sort((a, b) => b.count - a.count);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-3 sm:p-6 space-y-4 sm:space-y-6">
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <Zap className="w-5 h-5 text-primary" />
@@ -242,6 +243,8 @@ export function Dashboard() {
       </div>
 
       <PeopleManager />
+
+      <TaskGroupManager />
 
       {/* Blockers Section */}
       {blockers.length > 0 && (

@@ -20,9 +20,9 @@ export interface ThemeDefinition {
 }
 
 export const themes: ThemeDefinition[] = [
+  { id: 'default',  name: 'Default',  emoji: '🔴', description: 'Dark crimson' },
   { id: 'chinese-new-year', name: 'Chinese New Year', emoji: '🧧', description: 'Festive red and gold', particles: 'lanterns' },
   { id: 'diwali',   name: 'Diwali',   emoji: '🪔', description: 'Saffron diyas and gold', particles: 'diyas' },
-  { id: 'default',  name: 'Default',  emoji: '🔴', description: 'Dark crimson' },
   { id: 'rain',     name: 'Rainy',    emoji: '🌧️', description: 'Moody downpour',   particles: 'rain' },
   { id: 'snow',     name: 'Snowy',    emoji: '🌨️', description: 'Gentle snowfall',  particles: 'snow' },
   { id: 'sunny',    name: 'Sunny',    emoji: '☀️', description: 'Golden daylight',  particles: 'sun-rays' },
@@ -44,7 +44,7 @@ const STORAGE_KEY = 'cheapzdo-theme';
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return (saved as ThemeId) || 'chinese-new-year';
+    return (saved as ThemeId) || 'default';
   });
 
   const setTheme = (id: ThemeId) => {
