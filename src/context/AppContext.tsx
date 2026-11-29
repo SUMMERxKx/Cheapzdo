@@ -445,24 +445,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // When the latest sprint has ended, start the next one and carry the unfinished tasks into it
+  // When a sprint ends, switch to the one running now (creating it if needed) and carry the unfinished tasks into it
   const rollOverEndedSprint = async () => {
     const current = stateRef.current;
-    const plan = planSprintRollover(current.sprints, current.workItems, Date.now());
+    const plan = planSprintRollover(current.sprints, current.workItems, Date.now(), current.activeSprint);
     if (!plan) return;
+    const target = plan.sprint;
     const moved = new Set(plan.movedItemIds);
-    const changedSprints = [...current.sprints.filter(s => s.isActive).map(s => ({ ...s, isActive: false })), plan.sprint];
-    const movedItems = current.workItems.filter(item => moved.has(item.id)).map(item => ({ ...item, sprintId: plan.sprint.id }));
+    const sprints = [...(plan.isNew ? [...current.sprints, target] : current.sprints)]
+      .map(s => ({ ...s, isActive: s.id === target.id }));
+    const changedSprints = sprints.filter(s => s.isActive !== current.sprints.find(c => c.id === s.id)?.isActive);
+    const movedItems = current.workItems.filter(item => moved.has(item.id)).map(item => ({ ...item, sprintId: target.id }));
     stateRef.current = {
       ...current,
-      sprints: [...current.sprints.map(s => ({ ...s, isActive: false })), plan.sprint],
-      workItems: current.workItems.map(item => moved.has(item.id) ? { ...item, sprintId: plan.sprint.id } : item),
-      activeSprint: plan.sprint.id,
+      sprints,
+      workItems: current.workItems.map(item => moved.has(item.id) ? { ...item, sprintId: target.id } : item),
+      activeSprint: target.id,
     };
     setState(stateRef.current);
-    toast.success(`${plan.sprint.name} started`, {
-      description: movedItems.length ? `Moved ${movedItems.length} unfinished task${movedItems.length === 1 ? '' : 's'} from the last sprint.` : undefined,
-    });
+    if (plan.isNew || movedItems.length) {
+      toast.success(plan.isNew ? `${target.name} started` : `Switched to ${target.name}`, {
+        description: movedItems.length ? `Moved ${movedItems.length} unfinished task${movedItems.length === 1 ? '' : 's'} from the last sprint.` : undefined,
+      });
+    }
     await Promise.all(changedSprints.map(saveSprintToSupabase));
     await Promise.all(movedItems.map(saveWorkItemToSupabase));
   };
